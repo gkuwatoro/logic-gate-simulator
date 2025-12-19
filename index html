@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>情報Ⅰ：論理回路シミュレータ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --color-off: #cbd5e1;
+            --color-on: #f97316;
+            --bg-main: #f8fafc;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+        }
+
+        .wire {
+            transition: stroke 0.2s ease;
+            stroke-width: 3;
+            fill: none;
+        }
+
+        .switch-rect {
+            cursor: pointer;
+            transition: fill 0.2s;
+        }
+
+        .tab-btn.active {
+            background-color: #2563eb;
+            color: white;
+        }
+
+        .gate-btn.active {
+            background-color: #dbeafe;
+            border-color: #2563eb;
+            color: #1e40af;
+        }
+
+        .truth-table th, .truth-table td {
+            border: 1px solid #e2e8f0;
+            padding: 6px 10px;
+            text-align: center;
+        }
+
+        .truth-table tr.active {
+            background-color: #fef3c7;
+        }
+
+        .hidden-out {
+            color: transparent;
+            background-color: #f1f5f9;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+    <div class="max-w-5xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden border">
+        <header class="bg-blue-600 p-4 text-white">
+            <h1 class="text-xl font-bold text-center">論理回路シミュレータ</h1>
+        </header>
+
+        <nav class="flex border-b bg-slate-50">
+            <button onclick="switchTab('basic')" id="tab-basic" class="tab-btn px-4 py-3 font-semibold flex-1 active">基本回路</button>
+            <button onclick="switchTab('nand')" id="tab-nand" class="tab-btn px-4 py-3 font-semibold flex-1">NANDの万能性</button>
+            <button onclick="switchTab('quiz')" id="tab-quiz" class="tab-btn px-4 py-3 font-semibold flex-1">回路クイズ</button>
+            <button onclick="switchTab('adder')" id="tab-adder" class="tab-btn px-4 py-3 font-semibold flex-1">加算器</button>
+        </nav>
+
+        <main class="p-6 min-h-[550px]">
+            <!-- Basic Gates Section -->
+            <section id="content-basic" class="tab-content">
+                <div class="mb-4 p-3 bg-blue-50 text-blue-800 rounded-lg text-sm">
+                    💡 <b>学習のヒント:</b> 左のスイッチを操作して入力を切り替えると、右の真理表の「Out」が順に埋まっていきます。
+                </div>
+                <div class="flex gap-2 mb-6 overflow-x-auto pb-2" id="basic-gate-buttons"></div>
+                <div class="flex flex-col md:flex-row gap-8">
+                    <div class="flex-1">
+                        <div id="basic-circuit-container" class="bg-slate-50 rounded p-4 border flex justify-center h-64 items-center"></div>
+                    </div>
+                    <div id="basic-truth-table" class="w-full md:w-64"></div>
+                </div>
+            </section>
+
+            <!-- NAND Section -->
+            <section id="content-nand" class="tab-content hidden">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="nand-container">
+                    <div class="p-4 border rounded bg-slate-50">
+                        <h3 class="font-bold mb-2">NOT by NAND</h3>
+                        <div id="nand-not-view" class="h-32 bg-white rounded border"></div>
+                    </div>
+                    <div class="p-4 border rounded bg-slate-50">
+                        <h3 class="font-bold mb-2">AND by NAND</h3>
+                        <div id="nand-and-view" class="h-32 bg-white rounded border"></div>
+                    </div>
+                    <div class="p-4 border rounded bg-slate-50 md:col-span-2">
+                        <h3 class="font-bold mb-2">OR by NAND</h3>
+                        <div id="nand-or-view" class="h-40 bg-white rounded border"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Quiz Section -->
+            <section id="content-quiz" class="tab-content hidden">
+                <div id="quiz-area" class="max-w-2xl mx-auto text-center">
+                    <div class="flex justify-between items-center mb-4 px-4">
+                        <p id="quiz-progress" class="font-bold text-blue-600"></p>
+                        <p id="quiz-score" class="text-slate-600">正解数: <span id="current-score" class="font-bold text-orange-600">0</span> / 5</p>
+                    </div>
+                    <div id="quiz-circuit" class="bg-white border rounded p-4 mb-4 h-80 flex items-center justify-center overflow-hidden"></div>
+                    <div id="quiz-controls" class="flex justify-center gap-4">
+                        <button onclick="checkQuiz(0)" class="bg-slate-700 text-white px-8 py-3 rounded-lg font-bold hover:bg-slate-800 transition">出力は 0</button>
+                        <button onclick="checkQuiz(1)" class="bg-orange-500 text-white px-8 py-3 rounded-lg font-bold hover:bg-orange-600 transition">出力は 1</button>
+                    </div>
+                </div>
+                <div id="quiz-result" class="hidden max-w-xl mx-auto text-center p-8 bg-blue-50 rounded-xl border-2 border-blue-200">
+                    <h2 class="text-3xl font-bold text-blue-800 mb-4">クリア！</h2>
+                    <p class="mb-6 text-slate-600">全5問中 <span id="final-score" class="font-bold text-2xl text-orange-600"></span> 問正解しました。</p>
+                    <button onclick="resetQuiz()" class="bg-blue-600 text-white px-8 py-3 rounded-full font-bold shadow-lg hover:bg-blue-700 transition">
+                        もう一度チャレンジする
+                    </button>
+                </div>
+            </section>
+
+            <!-- Adder Section -->
+            <section id="content-adder" class="tab-content hidden">
+                <div class="flex gap-2 mb-4 overflow-x-auto pb-2">
+                    <button onclick="setAdderStep(1)" id="btn-step1" class="px-3 py-1 rounded bg-blue-100 text-blue-700 text-sm font-bold">1: 半加算器</button>
+                    <button onclick="setAdderStep(2)" id="btn-step2" class="px-3 py-1 rounded bg-slate-100 text-slate-600 text-sm font-bold">2: 全加算器</button>
+                    <button onclick="setAdderStep(3)" id="btn-step3" class="px-3 py-1 rounded bg-slate-100 text-slate-600 text-sm font-bold">3: 4bit加算器</button>
+                </div>
+                <div id="adder-view" class="bg-slate-50 rounded border p-4 flex flex-col justify-center items-center min-h-[400px]"></div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // --- State Management ---
+        let currentTab = 'basic';
+        let currentBasicGate = 'AND';
+        
+        // 各ゲートごとの状態と、どの行がアンロックされたか
+        const gateStates = {
+            AND: { A: 0, B: 0, unlocked: new Set() },
+            OR:  { A: 0, B: 0, unlocked: new Set() },
+            NOT: { A: 0, B: 0, unlocked: new Set() },
+            XOR: { A: 0, B: 0, unlocked: new Set() },
+            NAND:{ A: 0, B: 0, unlocked: new Set() },
+            NOR: { A: 0, B: 0, unlocked: new Set() }
+        };
+
+        // 加算器用の独立した状態
+        let adderState = { A: 0, B: 0, Cin: 0 };
+        let adderStep = 1;
+        let bitA = [0,0,0,1], bitB = [0,0,1,1], cin4 = 0;
+
+        const COLORS = { ON: '#f97316', OFF: '#cbd5e1' };
+        const GATES = {
+            AND: (a, b) => a & b,
+            OR: (a, b) => a | b,
+            NOT: (a) => a ? 0 : 1,
+            XOR: (a, b) => a ^ b,
+            NAND: (a, b) => (a & b) ? 0 : 1,
+            NOR: (a, b) => (a | b) ? 0 : 1
+        };
+
+        const BASIC_GATES = [
+            { id: 'AND', name: 'AND' },
+            { id: 'OR', name: 'OR' },
+            { id: 'NOT', name: 'NOT' },
+            { id: 'XOR', name: 'XOR' },
+            { id: 'NAND', name: 'NAND' },
+            { id: 'NOR', name: 'NOR' }
+        ];
+
+        // --- Utilities ---
+        function createSVG(w, h) {
+            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+            svg.setAttribute("width", "100%");
+            svg.setAttribute("height", "100%");
+            return svg;
+        }
+
+        function drawWire(svg, x1, y1, x2, y2, val) {
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            const midX = x1 + (x2 - x1) / 2;
+            line.setAttribute("d", `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`);
+            line.setAttribute("class", "wire");
+            line.setAttribute("stroke", val ? COLORS.ON : COLORS.OFF);
+            line.setAttribute("fill", "none");
+            svg.appendChild(line);
+        }
+
+        function drawModuleBox(svg, x, y, w, h, label) {
+            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            rect.setAttribute("x", x); rect.setAttribute("y", y);
+            rect.setAttribute("width", w); rect.setAttribute("height", h);
+            rect.setAttribute("rx", 10);
+            rect.setAttribute("fill", "#dbeafe");
+            rect.setAttribute("fill-opacity", "0.2");
+            rect.setAttribute("stroke", "#3b82f6");
+            rect.setAttribute("stroke-width", "1");
+            rect.setAttribute("stroke-dasharray", "4");
+            svg.appendChild(rect);
+
+            const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            text.setAttribute("x", x + 5); text.setAttribute("y", y + 12);
+            text.setAttribute("font-size", "9");
+            text.setAttribute("font-weight", "bold");
+            text.setAttribute("fill", "#2563eb");
+            text.textContent = label;
+            svg.appendChild(text);
+        }
+
+        function drawGate(svg, type, x, y) {
+            const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            let d = "";
+            let hasBubble = false;
+            let bubbleX = x + 40;
+
+            switch(type) {
+                case "AND":
+                case "NAND":
+                    d = `M ${x},${y} L ${x+20},${y} C ${x+40},${y} ${x+40},${y+30} ${x+20},${y+30} L ${x},${y+30} Z`;
+                    if(type === "NAND") hasBubble = true;
+                    bubbleX = x + 33;
+                    break;
+                case "OR":
+                case "NOR":
+                    d = `M ${x},${y} C ${x+10},${y} ${x+10},${y+30} ${x},${y+30} C ${x+15},${y+30} ${x+40},${y+20} ${x+40},${y+15} C ${x+40},${y+10} ${x+15},${y} ${x},${y} Z`;
+                    if(type === "NOR") hasBubble = true;
+                    bubbleX = x + 38;
+                    break;
+                case "NOT":
+                    d = `M ${x},${y} L ${x+35},${y+15} L ${x},${y+30} Z`;
+                    hasBubble = true;
+                    bubbleX = x + 35;
+                    break;
+                case "XOR":
+                    d = `M ${x+5},${y} C ${x+15},${y} ${x+15},${y+30} ${x+5},${y+30} C ${x+20},${y+30} ${x+45},${y+20} ${x+45},${y+15} C ${x+45},${y+10} ${x+20},${y} ${x+5},${y} Z`;
+                    const line2 = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    line2.setAttribute("d", `M ${x},${y} C ${x+10},${y} ${x+10},${y+30} ${x},${y+30}`);
+                    line2.setAttribute("stroke", "#334155");
+                    line2.setAttribute("stroke-width", "2");
+                    line2.setAttribute("fill", "none");
+                    g.appendChild(line2);
+                    bubbleX = x + 45;
+                    break;
+            }
+
+            path.setAttribute("d", d);
+            path.setAttribute("fill", "#fff");
+            path.setAttribute("stroke", "#334155");
+            path.setAttribute("stroke-width", "2");
+            g.appendChild(path);
+
+            if(hasBubble) {
+                const bubble = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                bubble.setAttribute("cx", bubbleX + 4);
+                bubble.setAttribute("cy", y + 15);
+                bubble.setAttribute("r", 4);
+                bubble.setAttribute("fill", "#fff");
+                bubble.setAttribute("stroke", "#334155");
+                bubble.setAttribute("stroke-width", "1.5");
+                g.appendChild(bubble);
+            }
+
+            const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            text.setAttribute("x", x + 5); text.setAttribute("y", y + 18);
+            text.setAttribute("font-size", "8");
+            text.setAttribute("fill", "#94a3b8");
+            text.textContent = type;
+            g.appendChild(text);
+
+            svg.appendChild(g);
+        }
+
+        function drawSwitch(svg, x, y, label, val, callback) {
+            const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            rect.setAttribute("x", x); rect.setAttribute("y", y);
+            rect.setAttribute("width", 26); rect.setAttribute("height", 18);
+            rect.setAttribute("rx", 9);
+            rect.setAttribute("fill", val ? COLORS.ON : COLORS.OFF);
+            rect.setAttribute("class", "switch-rect");
+            rect.onclick = callback;
+
+            const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            txt.setAttribute("x", x - 20); txt.setAttribute("y", y + 13);
+            txt.setAttribute("font-size", "11");
+            txt.textContent = label;
+
+            const valTxt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            valTxt.setAttribute("x", x + 9); valTxt.setAttribute("y", y + 13);
+            valTxt.setAttribute("font-size", "10");
+            valTxt.setAttribute("fill", "#fff");
+            valTxt.setAttribute("pointer-events", "none");
+            valTxt.textContent = val;
+
+            g.appendChild(rect);
+            g.appendChild(txt);
+            g.appendChild(valTxt);
+            svg.appendChild(g);
+        }
+
+        function drawOutput(svg, x, y, val, label) {
+            const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            circle.setAttribute("cx", x); circle.setAttribute("cy", y);
+            circle.setAttribute("r", 9);
+            circle.setAttribute("fill", val ? COLORS.ON : COLORS.OFF);
+            circle.setAttribute("stroke", "#334155");
+            
+            const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            txt.setAttribute("x", x + 12); txt.setAttribute("y", y + 5);
+            txt.setAttribute("font-size", "11");
+            txt.textContent = label + "=" + val;
+
+            svg.appendChild(circle);
+            svg.appendChild(txt);
+        }
+
+        // --- Tabs ---
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).classList.add('active');
+            updateView();
+        }
+
+        function updateView() {
+            if (currentTab === 'basic') renderBasicGate();
+            if (currentTab === 'nand') renderNandTheory();
+            if (currentTab === 'adder') renderAdder();
+            if (currentTab === 'quiz' && !quizActive) resetQuiz();
+        }
+
+        // --- Basic Gates ---
+        function setBasicGate(type) {
+            currentBasicGate = type;
+            renderBasicGate();
+        }
+
+        function renderBasicGate() {
+            const btnContainer = document.getElementById('basic-gate-buttons');
+            btnContainer.innerHTML = '';
+            BASIC_GATES.forEach(gate => {
+                const btn = document.createElement('button');
+                btn.className = `gate-btn px-3 py-1 rounded-md border text-sm font-bold transition ${currentBasicGate === gate.id ? 'active bg-blue-100' : 'bg-slate-100 text-slate-600'}`;
+                btn.textContent = gate.name;
+                btn.onclick = () => setBasicGate(gate.id);
+                btnContainer.appendChild(btn);
+            });
+
+            const container = document.getElementById('basic-circuit-container');
+            container.innerHTML = '';
+            const type = currentBasicGate;
+            const gateData = gateStates[type];
+            const svg = createSVG(300, 150);
+            
+            const isNOT = type === 'NOT';
+            const out = isNOT ? GATES.NOT(gateData.A) : GATES[type](gateData.A, gateData.B);
+
+            // 操作された入力をアンロック済みに登録
+            const stateKey = isNOT ? `${gateData.A}` : `${gateData.A},${gateData.B}`;
+            gateData.unlocked.add(stateKey);
+
+            drawSwitch(svg, 50, 40, "A", gateData.A, () => { gateData.A = gateData.A?0:1; renderBasicGate(); });
+            if (!isNOT) {
+                drawSwitch(svg, 50, 90, "B", gateData.B, () => { gateData.B = gateData.B?0:1; renderBasicGate(); });
+                drawWire(svg, 76, 50, 130, 60, gateData.A);
+                drawWire(svg, 76, 100, 130, 80, gateData.B);
+            } else {
+                drawWire(svg, 76, 50, 130, 65, gateData.A);
+            }
+
+            drawGate(svg, type, 130, 50);
+            
+            let outX = type === "NOT" || type === "NAND" || type === "NOR" || type === "XOR" ? 175 : 170;
+            drawWire(svg, outX, 65, 230, 65, out);
+            drawOutput(svg, 240, 65, out, "Out");
+
+            container.appendChild(svg);
+            renderTruthTable(type, isNOT);
+        }
+
+        function renderTruthTable(type, isNOT) {
+            const gateData = gateStates[type];
+            const table = document.getElementById('basic-truth-table');
+            let html = `<table class="truth-table w-full"><thead><tr><th>A</th>${!isNOT?'<th>B</th>':''}<th>Out</th></tr></thead><tbody>`;
+            const rows = isNOT ? [0, 1] : [[0,0], [0,1], [1,0], [1,1]];
+            
+            rows.forEach(r => {
+                let a, b, out;
+                let stateKey;
+                if(isNOT) { 
+                    a=r; out=GATES.NOT(a); 
+                    stateKey = `${a}`;
+                } else { 
+                    [a,b]=r; out=GATES[type](a,b); 
+                    stateKey = `${a},${b}`;
+                }
+                
+                const active = isNOT ? (a===gateData.A) : (a===gateData.A && b===gateData.B);
+                const isUnlocked = gateData.unlocked.has(stateKey);
+                
+                html += `<tr class="${active?'active':''}">
+                    <td>${a}</td>
+                    ${!isNOT?`<td>${b}</td>`:''}
+                    <td class="${!isUnlocked ? 'hidden-out' : ''}">${out}</td>
+                </tr>`;
+            });
+            table.innerHTML = html + `</tbody></table>`;
+        }
+
+        // --- NAND Theory ---
+        function renderNandTheory() {
+            const containers = ['nand-not-view', 'nand-and-view', 'nand-or-view'];
+            containers.forEach(id => document.getElementById(id).innerHTML = '');
+            
+            // NOTE: NAND理論タブでも状態は独立（adderStateを共有）
+            // NOT by NAND
+            const svgNot = createSVG(300, 100);
+            const n_out = GATES.NAND(adderState.A, adderState.A);
+            drawSwitch(svgNot, 40, 40, "A", adderState.A, () => { adderState.A=adderState.A?0:1; renderNandTheory(); });
+            drawWire(svgNot, 66, 50, 120, 45, adderState.A); drawWire(svgNot, 66, 50, 120, 55, adderState.A);
+            drawGate(svgNot, "NAND", 120, 35);
+            drawWire(svgNot, 157, 50, 210, 50, n_out); drawOutput(svgNot, 220, 50, n_out, "NOT");
+            document.getElementById('nand-not-view').appendChild(svgNot);
+
+            // AND by NAND
+            const svgAnd = createSVG(350, 100);
+            const mid1 = GATES.NAND(adderState.A, adderState.B);
+            const a_out = GATES.NAND(mid1, mid1);
+            drawSwitch(svgAnd, 30, 20, "A", adderState.A, () => { adderState.A=adderState.A?0:1; renderNandTheory(); });
+            drawSwitch(svgAnd, 30, 60, "B", adderState.B, () => { adderState.B=adderState.B?0:1; renderNandTheory(); });
+            drawWire(svgAnd, 56, 30, 100, 40, adderState.A); drawWire(svgAnd, 56, 70, 100, 50, adderState.B);
+            drawGate(svgAnd, "NAND", 100, 35);
+            drawWire(svgAnd, 137, 50, 190, 50, mid1);
+            drawWire(svgAnd, 190, 50, 220, 45, mid1); drawWire(svgAnd, 190, 50, 220, 55, mid1);
+            drawGate(svgAnd, "NAND", 220, 35);
+            drawWire(svgAnd, 257, 50, 290, 50, a_out); drawOutput(svgAnd, 300, 50, a_out, "AND");
+            document.getElementById('nand-and-view').appendChild(svgAnd);
+
+            // OR by NAND
+            const svgOr = createSVG(400, 150);
+            const na = GATES.NAND(adderState.A, adderState.A);
+            const nb = GATES.NAND(adderState.B, adderState.B);
+            const o_out = GATES.NAND(na, nb);
+            drawSwitch(svgOr, 30, 30, "A", adderState.A, () => { adderState.A=adderState.A?0:1; renderNandTheory(); });
+            drawSwitch(svgOr, 30, 100, "B", adderState.B, () => { adderState.B=adderState.B?0:1; renderNandTheory(); });
+            drawWire(svgOr, 56, 40, 90, 35, adderState.A); drawWire(svgOr, 56, 40, 90, 45, adderState.A);
+            drawGate(svgOr, "NAND", 90, 25);
+            drawWire(svgOr, 56, 110, 90, 105, adderState.B); drawWire(svgOr, 56, 110, 90, 115, adderState.B);
+            drawGate(svgOr, "NAND", 90, 95);
+            drawWire(svgOr, 127, 40, 180, 60, na); drawWire(svgOr, 127, 110, 180, 80, nb);
+            drawGate(svgOr, "NAND", 180, 55);
+            drawWire(svgOr, 217, 70, 280, 70, o_out); drawOutput(svgOr, 290, 70, o_out, "OR");
+            document.getElementById('nand-or-view').appendChild(svgOr);
+        }
+
+        // --- Quiz Engine ---
+        let quizActive = false, qNum = 1, correctCount = 0, qAnswer = 0;
+        
+        function resetQuiz() {
+            quizActive = true; qNum = 1; correctCount = 0;
+            document.getElementById('quiz-area').classList.remove('hidden');
+            document.getElementById('quiz-result').classList.add('hidden');
+            generateQuiz();
+        }
+
+        function generateQuiz() {
+            const container = document.getElementById('quiz-circuit');
+            container.innerHTML = '';
+            document.getElementById('quiz-progress').textContent = `問題 ${qNum} / 5`;
+            document.getElementById('current-score').textContent = correctCount;
+
+            const svg = createSVG(500, 250);
+            const gateTypes = ["AND", "OR", "XOR", "NAND", "NOR"];
+            
+            const inputs = [Math.round(Math.random()), Math.round(Math.random()), Math.round(Math.random())];
+            const labels = ["A", "B", "C"];
+            inputs.forEach((val, i) => {
+                const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                t.setAttribute("x", 20); t.setAttribute("y", 60 + i*60);
+                t.setAttribute("font-weight", "bold");
+                t.textContent = `${labels[i]} = ${val}`;
+                svg.appendChild(t);
+            });
+
+            const complexMode = Math.floor(Math.random() * 3);
+            let finalVal = 0;
+
+            if (complexMode === 0) {
+                const g1 = gateTypes[Math.floor(Math.random() * gateTypes.length)];
+                const g2 = gateTypes[Math.floor(Math.random() * gateTypes.length)];
+                const v1 = GATES[g1](inputs[0], inputs[1]);
+                finalVal = GATES[g2](v1, inputs[2]);
+                drawWire(svg, 70, 55, 120, 60, inputs[0]); drawWire(svg, 70, 115, 120, 80, inputs[1]);
+                drawGate(svg, g1, 120, 55);
+                drawWire(svg, 160, 70, 220, 100, v1); drawWire(svg, 70, 175, 220, 120, inputs[2]);
+                drawGate(svg, g2, 220, 95);
+                drawOutputPlaceholder(svg, 270, 110);
+            } else {
+                const g1 = gateTypes[Math.floor(Math.random() * gateTypes.length)];
+                const g2 = gateTypes[Math.floor(Math.random() * gateTypes.length)];
+                const g3 = gateTypes[Math.floor(Math.random() * gateTypes.length)];
+                const v1 = GATES[g1](inputs[0], inputs[1]);
+                const v2 = GATES[g2](inputs[1], inputs[2]);
+                finalVal = GATES[g3](v1, v2);
+                drawWire(svg, 70, 55, 120, 50, inputs[0]); drawWire(svg, 70, 115, 120, 70, inputs[1]);
+                drawGate(svg, g1, 120, 35);
+                drawWire(svg, 70, 115, 120, 130, inputs[1]); drawWire(svg, 70, 175, 120, 150, inputs[2]);
+                drawGate(svg, g2, 120, 115);
+                drawWire(svg, 160, 50, 220, 90, v1); drawWire(svg, 160, 130, 220, 110, v2);
+                drawGate(svg, g3, 220, 85);
+                drawOutputPlaceholder(svg, 270, 100);
+            }
+
+            qAnswer = finalVal;
+            container.appendChild(svg);
+        }
+
+        function drawOutputPlaceholder(svg, x, y) {
+            const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            t.setAttribute("x", x); t.setAttribute("y", y + 10);
+            t.setAttribute("font-size", "24"); t.setAttribute("font-weight", "bold");
+            t.setAttribute("fill", "#2563eb");
+            t.textContent = "?";
+            svg.appendChild(t);
+        }
+
+        function checkQuiz(ans) {
+            if (ans === qAnswer) {
+                correctCount++;
+                const cont = document.getElementById('quiz-circuit');
+                cont.style.backgroundColor = '#dcfce7';
+                setTimeout(() => cont.style.backgroundColor = 'white', 400);
+            } else {
+                const cont = document.getElementById('quiz-circuit');
+                cont.style.backgroundColor = '#fee2e2';
+                setTimeout(() => cont.style.backgroundColor = 'white', 400);
+            }
+            if (qNum < 5) { qNum++; setTimeout(generateQuiz, 500); }
+            else { showQuizResult(); }
+        }
+
+        function showQuizResult() {
+            quizActive = false;
+            document.getElementById('quiz-area').classList.add('hidden');
+            document.getElementById('quiz-result').classList.remove('hidden');
+            document.getElementById('final-score').textContent = correctCount;
+        }
+
+        // --- Adder Engine ---
+        function setAdderStep(s) {
+            adderStep = s;
+            document.querySelectorAll('[id^="btn-step"]').forEach(b => {
+                b.classList.replace('bg-blue-100', 'bg-slate-100');
+                b.classList.replace('text-blue-700', 'text-slate-600');
+            });
+            document.getElementById(`btn-step${s}`).classList.replace('bg-slate-100', 'bg-blue-100');
+            document.getElementById(`btn-step${s}`).classList.replace('text-slate-600', 'text-blue-700');
+            renderAdder();
+        }
+
+        function renderAdder() {
+            const container = document.getElementById('adder-view');
+            container.innerHTML = '';
+            if (adderStep === 1) drawHalfAdder(container);
+            else if (adderStep === 2) drawFullAdder(container);
+            else draw4BitAdder(container);
+        }
+
+        function drawHalfAdder(container) {
+            const svg = createSVG(400, 250);
+            const s = GATES.XOR(adderState.A, adderState.B), c = GATES.AND(adderState.A, adderState.B);
+            drawModuleBox(svg, 120, 40, 110, 175, "半加算器 (HA)");
+            drawSwitch(svg, 50, 60, "A", adderState.A, () => { adderState.A=adderState.A?0:1; renderAdder(); });
+            drawSwitch(svg, 50, 160, "B", adderState.B, () => { adderState.B=adderState.B?0:1; renderAdder(); });
+            drawWire(svg, 76, 70, 140, 75, adderState.A); drawWire(svg, 76, 170, 140, 95, adderState.B);
+            drawGate(svg, "XOR", 140, 60);
+            drawWire(svg, 90, 70, 140, 175, adderState.A); drawWire(svg, 100, 170, 140, 195, adderState.B);
+            drawGate(svg, "AND", 140, 165);
+            drawWire(svg, 190, 75, 280, 75, s); drawWire(svg, 173, 180, 280, 180, c);
+            drawOutput(svg, 290, 75, s, "S"); drawOutput(svg, 290, 180, c, "C");
+            container.appendChild(svg);
+        }
+
+        function drawFullAdder(container) {
+            const svg = createSVG(550, 300);
+            const a = adderState.A, b = adderState.B, cin = adderState.Cin;
+            const s1 = GATES.XOR(a, b), c1 = GATES.AND(a, b);
+            const sum = GATES.XOR(s1, cin), c2 = GATES.AND(s1, cin);
+            const cout = GATES.OR(c1, c2);
+            drawModuleBox(svg, 80, 30, 100, 120, "半加算器 1");
+            drawModuleBox(svg, 230, 140, 100, 120, "半加算器 2");
+            drawSwitch(svg, 20, 40, "A", a, () => { adderState.A=a?0:1; renderAdder(); });
+            drawSwitch(svg, 20, 80, "B", b, () => { adderState.B=b?0:1; renderAdder(); });
+            drawSwitch(svg, 20, 220, "Cin", cin, () => { adderState.Cin=cin?0:1; renderAdder(); });
+            drawWire(svg, 46, 50, 90, 55, a); drawWire(svg, 46, 90, 90, 75, b);
+            drawGate(svg, "XOR", 90, 40);
+            drawWire(svg, 60, 50, 90, 105, a); drawWire(svg, 70, 90, 90, 125, b);
+            drawGate(svg, "AND", 90, 95);
+            drawWire(svg, 136, 55, 240, 165, s1); drawWire(svg, 46, 230, 240, 185, cin);
+            drawGate(svg, "XOR", 240, 150);
+            drawWire(svg, 150, 55, 240, 225, s1); drawWire(svg, 200, 230, 240, 245, cin);
+            drawGate(svg, "AND", 240, 215);
+            drawWire(svg, 123, 110, 370, 100, c1); drawWire(svg, 276, 230, 370, 120, c2);
+            drawGate(svg, "OR", 370, 90);
+            drawOutput(svg, 320, 165, sum, "Sum"); drawOutput(svg, 460, 105, cout, "Cout");
+            container.appendChild(svg);
+        }
+
+        function draw4BitAdder(container) {
+            const svg = createSVG(800, 380);
+            let c = cin4;
+            const sums = [];
+            const carries = [c];
+            for(let i=0; i<4; i++) {
+                const s1 = GATES.XOR(bitA[i], bitB[i]);
+                const c1 = GATES.AND(bitA[i], bitB[i]);
+                sums[i] = GATES.XOR(s1, carries[i]);
+                const c2 = GATES.AND(s1, carries[i]);
+                carries[i+1] = GATES.OR(c1, c2);
+            }
+            for(let i=0; i<4; i++) {
+                const x = 600 - i*160;
+                drawModuleBox(svg, x-10, 90, 120, 140, `全加算器 (FA${i})`);
+                drawSwitch(svg, x+10, 40, `A${i}`, bitA[i], () => { bitA[i]=bitA[i]?0:1; renderAdder(); });
+                drawSwitch(svg, x+60, 40, `B${i}`, bitB[i], () => { bitB[i]=bitB[i]?0:1; renderAdder(); });
+                drawWire(svg, x+23, 58, x+23, 90, bitA[i]); drawWire(svg, x+73, 58, x+73, 90, bitB[i]);
+                if(i===0) {
+                    drawSwitch(svg, x+120, 160, "Cin", cin4, () => { cin4=cin4?0:1; renderAdder(); });
+                    drawWire(svg, x+120, 170, x+110, 170, cin4);
+                }
+                drawWire(svg, x-10, 170, x-60, 170, carries[i+1]);
+                drawOutput(svg, x+40, 260, sums[i], `S${i}`);
+            }
+            drawOutput(svg, 60, 170, carries[4], "Cout");
+            const valA = parseInt([...bitA].reverse().join(''), 2);
+            const valB = parseInt([...bitB].reverse().join(''), 2);
+            const total = valA + valB + cin4;
+            const displayArea = document.createElement('div');
+            displayArea.className = "mt-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg text-center w-full";
+            displayArea.innerHTML = `
+                <div class="text-xs text-slate-500 mb-1">10進法での計算式</div>
+                <div class="text-2xl font-mono font-bold text-blue-800">${valA} + ${valB}${cin4 ? ` + ${cin4}(Cin)` : ''} = ${total}</div>
+                <div class="text-sm text-slate-600 mt-2">2進法: ${bitA.slice().reverse().join('')} + ${bitB.slice().reverse().join('')} = ${total.toString(2).padStart(5, '0')}</div>
+            `;
+            container.appendChild(svg);
+            container.appendChild(displayArea);
+        }
+
+        window.onload = updateView;
+    </script>
+</body>
+</html>
